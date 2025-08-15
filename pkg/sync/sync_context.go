@@ -1192,6 +1192,9 @@ func (sc *syncContext) applyObject(t *syncTask, dryRun, validate bool) (common.R
 			}
 		} else {
 			message, err = sc.resourceOps.CreateResource(context.TODO(), t.targetObj, dryRunStrategy, validate)
+			if err == nil {
+				t.operationState = common.OperationSucceeded
+			}
 		}
 	} else {
 		message, err = sc.resourceOps.ApplyResource(context.TODO(), t.targetObj, dryRunStrategy, force, validate, serverSideApply, sc.serverSideApplyManager)
@@ -1479,9 +1482,12 @@ func (sc *syncContext) processCreateTasks(state runState, tasks syncTasks, dryRu
 			}
 			if !dryRun || sc.dryRun || result == common.ResultCodeSyncFailed {
 				phase := operationPhases[result]
+				if t.operationState == common.OperationSucceeded {
+					phase = common.OperationSucceeded
+				}
 				// no resources are created in dry-run, so running phase means validation was
 				// successful and sync operation succeeded
-				if sc.dryRun && phase == common.OperationRunning {
+				if sc.dryRun && phase == common.OperationSucceeded {
 					phase = common.OperationSucceeded
 				}
 				sc.setResourceResult(t, result, phase, message)

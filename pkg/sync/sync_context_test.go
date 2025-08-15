@@ -28,6 +28,7 @@ import (
 	"k8s.io/client-go/rest"
 	testcore "k8s.io/client-go/testing"
 	"k8s.io/klog/v2/textlogger"
+	cmdutil "k8s.io/kubectl/pkg/cmd/util"
 
 	"github.com/argoproj/gitops-engine/pkg/diff"
 	"github.com/argoproj/gitops-engine/pkg/health"
@@ -294,6 +295,36 @@ func TestSyncCustomResources(t *testing.T) {
 			assert.Equalf(t, tt.wantDryRun, !skipDryRun, "dryRun = %v, want: %v", !skipDryRun, tt.wantDryRun)
 		})
 	}
+}
+
+func TestSync_ReplaceMissingResourceRaceCondition(t *testing.T) {
+	syncCtx := newTestSyncCtx(nil, WithReplace(true))
+	syncCtx.dryRun = true
+	pod := testingutils.NewPod()
+	pod.SetNamespace(testingutils.FakeArgoCDNamespace)
+
+	syncCtx.resources = groupResources(ReconciliationResult{
+		Live:   []*unstructured.Unstructured{nil},
+		Target: []*unstructured.Unstructured{pod},
+	})
+	resourceOps, _ := syncCtx.resourceOps.(*kubetest.MockResourceOps)
+	createCount := 0
+	resourceOps.CreateResourceFunc = func(ctx context.Context, obj *unstructured.Unstructured, dryRunStrategy cmdutil.DryRunStrategy, validate bool) (string, error) {
+		createCount++
+		return "created", nil
+	}
+	resourceOps.ApplyResourceFunc = func(ctx context.Context, obj *unstructured.Unstructured, dryRunStrategy cmdutil.DryRunStrategy, force, validate, serverSideApply bool, manager string) (string, error) {
+		return "applied", nil
+	}
+
+	// First sync, resource is created
+	syncCtx.Sync()
+	phase, _, results := syncCtx.GetState()
+	assert.Equal(t, synccommon.OperationSucceeded, phase)
+	assert.Len(t, results, 1)
+	assert.Equal(t, synccommon.ResultCodeSynced, results[0].Status)
+	assert.Equal(t, synccommon.OperationSucceeded, results[0].HookPhase)
+	assert.Equal(t, 1, createCount)
 }
 
 func TestSyncSuccessfully(t *testing.T) {

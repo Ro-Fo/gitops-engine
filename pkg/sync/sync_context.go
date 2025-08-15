@@ -1487,7 +1487,7 @@ func (sc *syncContext) processCreateTasks(state runState, tasks syncTasks, dryRu
 				}
 				// no resources are created in dry-run, so running phase means validation was
 				// successful and sync operation succeeded
-				if sc.dryRun && phase == common.OperationRunning {
+				if sc.dryRun && phase == common.OperationSucceeded {
 					phase = common.OperationSucceeded
 				}
 				sc.setResourceResult(t, result, phase, message)
